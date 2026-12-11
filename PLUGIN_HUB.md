@@ -33,4 +33,4 @@ Until approved, build and install locally with Developer Mode enabled:
 ./gradlew installSideloaded
 ```
 
-The generated JAR is `build/libs/osrs-flip-plugin-2.0.2-all.jar`.
+The generated JAR is `build/libs/osrs-flip-plugin-2.0.3-all.jar`.

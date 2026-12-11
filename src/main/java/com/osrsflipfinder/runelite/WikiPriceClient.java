@@ -20,7 +20,7 @@ public class WikiPriceClient
 {
 	static final String API_BASE_URL = "https://prices.runescape.wiki/api/v1/osrs";
 	private static final String USER_AGENT =
-		"osrs-flip-plugin/2.0.2 (RuneLite plugin; https://github.com/aweesomeboy/osrs-flip-pluginaw3)";
+		"osrs-flip-plugin/2.0.3 (RuneLite plugin; https://github.com/aweesomeboy/osrs-flip-pluginaw3)";
 	private static final long MAPPING_TTL_MS = 24L * 60L * 60L * 1000L;
 	private static final int DEFAULT_BUY_LIMIT = 1;
 

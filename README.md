@@ -22,7 +22,7 @@ Requirements: Java 11+ and the included Gradle wrapper.
 ./gradlew shadowJar
 ```
 
-Output JAR: `build/libs/osrs-flip-plugin-2.0.2-all.jar`
+Output JAR: `build/libs/osrs-flip-plugin-2.0.3-all.jar`
 
 Run the embedded client during development:
 
