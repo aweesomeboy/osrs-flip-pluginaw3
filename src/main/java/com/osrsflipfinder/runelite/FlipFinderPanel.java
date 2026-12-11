@@ -35,7 +35,7 @@ import net.runelite.client.util.LinkBrowser;
 @Slf4j
 public class FlipFinderPanel extends PluginPanel
 {
-	static final String PLUGIN_VERSION = "2.0.1";
+	static final String PLUGIN_VERSION = "2.0.2";
 
 	private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter
 		.ofPattern("HH:mm:ss")

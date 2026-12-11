@@ -164,7 +164,7 @@ For beta testers while the hub PR is open:
 cd osrs-flip-plugin
 export JAVA_HOME="/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"  # macOS Homebrew example
 ./gradlew test shadowJar
-# Output: build/libs/osrs-flip-plugin-2.0.1-all.jar
+# Output: build/libs/osrs-flip-plugin-2.0.2-all.jar
 ```
 
 Users enable **Developer mode** in RuneLite, then either:
