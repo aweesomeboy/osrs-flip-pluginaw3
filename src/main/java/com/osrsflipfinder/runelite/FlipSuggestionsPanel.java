@@ -3,6 +3,8 @@ package com.osrsflipfinder.runelite;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
@@ -38,6 +40,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
+import net.runelite.client.util.SwingUtil;
 import okhttp3.Call;
 
 /** Search and filter GP Pilot suggestions across flips, alchemy, and market-flux tabs. */
@@ -176,12 +179,13 @@ class FlipSuggestionsPanel extends PluginPanel
 		SidebarContentPanel.lockWidth(chipsPanel);
 		SidebarContentPanel.lockWidth(chipsShell);
 
-		JPanel footer = new SidebarContentPanel();
-		footer.setLayout(new BorderLayout(PluginUi.SPACING_SM, 0));
-		footer.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		footer.setBorder(BorderFactory.createEmptyBorder(0, 0, PluginUi.SPACING_SM, 0));
-		footer.add(resultsLabel, BorderLayout.CENTER);
-		footer.add(resetButton, BorderLayout.EAST);
+		JPanel activeFiltersHeader = new SidebarContentPanel();
+		activeFiltersHeader.setLayout(new BorderLayout(PluginUi.SPACING_SM, 0));
+		activeFiltersHeader.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		activeFiltersHeader.add(PluginUi.sectionTitle("Active filters"), BorderLayout.WEST);
+		activeFiltersHeader.add(resetButton, BorderLayout.EAST);
+		SidebarContentPanel.lockWidth(activeFiltersHeader);
+
 		resetButton.setText("Reset all (0)");
 		Dimension resetSize = new Dimension(88, resetButton.getPreferredSize().height);
 		resetButton.setMinimumSize(resetSize);
@@ -189,18 +193,30 @@ class FlipSuggestionsPanel extends PluginPanel
 		resetButton.setMaximumSize(resetButton.getPreferredSize());
 		resetButton.addActionListener(event -> resetAll());
 		refreshButton.addActionListener(event -> queueFetch(0));
-		PluginUi.fullWidth(refreshButton);
+		refreshButton.setToolTipText("Refresh results");
+		JPanel resultsActions = new SidebarContentPanel();
+		resultsActions.setLayout(new BorderLayout(PluginUi.SPACING_SM, 0));
+		resultsActions.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		resultsActions.add(resultsLabel, BorderLayout.CENTER);
+		resultsActions.add(refreshButton, BorderLayout.EAST);
+		SidebarContentPanel.lockWidth(resultsActions);
 
 		content.add(PluginUi.header("Flip Suggestions", "Live market data from GP Pilot", null));
+		content.add(PluginUi.gap(PluginUi.SPACING_XS));
 		content.add(tabButtons);
-		content.add(PluginUi.labeledField("Cash stack", cashField));
-		content.add(PluginUi.labeledField("Search", searchField));
-		content.add(PluginUi.labeledField("Membership", membershipButtons));
-		content.add(filterControls);
-		content.add(PluginUi.fieldLabel("Active filters"));
+		content.add(PluginUi.gap(PluginUi.SPACING_SM));
+		JPanel searchAndBudget = PluginUi.verticalStack(
+			PluginUi.labeledField("Cash stack", cashField),
+			PluginUi.labeledField("Search items", searchField),
+			PluginUi.labeledField("Membership", membershipButtons)
+		);
+		content.add(PluginUi.formCard(searchAndBudget));
+		content.add(PluginUi.sectionHeader("Quick filters"));
+		content.add(PluginUi.formCard(filterControls));
+		content.add(activeFiltersHeader);
 		content.add(chipsShell);
-		content.add(footer);
-		content.add(refreshButton);
+		content.add(PluginUi.sectionHeader("Results"));
+		content.add(resultsActions);
 		content.add(statusLabel);
 		content.add(PluginUi.gap(PluginUi.SPACING_SM));
 		content.add(rows);
@@ -498,18 +514,32 @@ class FlipSuggestionsPanel extends PluginPanel
 				onTabSettingsChanged();
 			}
 		});
-		filterControls.add(PluginUi.labeledField("Sort", sortField));
 
 		JButton directionButton = PluginUi.secondaryButton(settings.descending ? "Descending" : "Ascending");
 		directionButton.setToolTipText("Change sort direction");
-		PluginUi.fullWidth(directionButton);
+		int directionWidth = 78;
+		Dimension directionSize = new Dimension(directionWidth, directionButton.getPreferredSize().height);
+		directionButton.setMinimumSize(directionSize);
+		directionButton.setPreferredSize(directionSize);
+		directionButton.setMaximumSize(directionSize);
 		directionButton.addActionListener(event ->
 		{
 			settings.descending = !settings.descending;
 			directionButton.setText(settings.descending ? "Descending" : "Ascending");
 			onTabSettingsChanged();
 		});
-		filterControls.add(directionButton);
+		JPanel sortRow = new SidebarContentPanel();
+		sortRow.setLayout(new BorderLayout(PluginUi.SPACING_SM, 0));
+		sortRow.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		Dimension sortSize = new Dimension(PluginUi.INNER_WIDTH - directionWidth - PluginUi.SPACING_SM,
+			sortField.getPreferredSize().height);
+		sortField.setMinimumSize(new Dimension(80, sortSize.height));
+		sortField.setPreferredSize(sortSize);
+		sortField.setMaximumSize(new Dimension(sortSize.width, Short.MAX_VALUE));
+		sortRow.add(sortField, BorderLayout.CENTER);
+		sortRow.add(directionButton, BorderLayout.EAST);
+		SidebarContentPanel.lockWidth(sortRow);
+		filterControls.add(PluginUi.labeledField("Sort", sortRow));
 
 		JPanel advancedBody = buildAdvancedFields(settings, rangesFor(activeTab));
 		filterControls.add(PluginUi.collapsibleSection("Advanced", advancedBody, false).wrapper());
@@ -526,7 +556,7 @@ class FlipSuggestionsPanel extends PluginPanel
 		container.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		container.setBorder(BorderFactory.createEmptyBorder(PluginUi.SPACING_XS, 0, PluginUi.SPACING_XS, 0));
 		container.add(PluginUi.fieldLabel(title), BorderLayout.NORTH);
-		JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, PluginUi.SPACING_XS, 0));
+		JPanel chips = new JPanel(new GridLayout(0, 3, PluginUi.SPACING_XS, PluginUi.SPACING_XS));
 		chips.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		ButtonGroup group = new ButtonGroup();
 		for (Preset preset : presets)
@@ -900,52 +930,72 @@ class FlipSuggestionsPanel extends PluginPanel
 	private JPanel buildRow(FlipSuggestionsClient.Tab tab, FlipSuggestionsClient.FlipSuggestion item)
 	{
 		JPanel row = PluginUi.card();
-		row.setLayout(new BorderLayout(PluginUi.SPACING_SM, PluginUi.SPACING_XS));
-		JPanel details = new JPanel();
-		details.setLayout(new BoxLayout(details, BoxLayout.Y_AXIS));
-		details.setOpaque(false);
-		JLabel name = PluginUi.cardHint(item.name == null ? "Unknown item" : item.name);
+		row.setLayout(new BorderLayout(0, PluginUi.SPACING_SM));
+		String itemName = item.name == null ? "Unknown item" : item.name;
+		JLabel name = PluginUi.wrappedBody(itemName, PluginUi.cardBodyWrapWidth(), Color.WHITE, true);
+		name.setToolTipText(itemName);
 		row.add(name, BorderLayout.NORTH);
-		row.add(details, BorderLayout.CENTER);
+		JPanel metrics = new JPanel(new GridLayout(0, 2, PluginUi.SPACING_MD, PluginUi.SPACING_SM));
+		metrics.setOpaque(false);
 
 		switch (tab)
 		{
 			case FLIPS:
-				addMetric(details, "Buy", money(item.buyPrice));
-				addMetric(details, "Sell", money(item.sellPrice));
-				addMetric(details, "Net profit", money(item.netProfit));
-				addMetric(details, "ROI", percent(item.roiPercent));
-				addMetric(details, "24h volume", number(item.volume24h));
-				addMetric(details, "4h limit", number(item.buyLimit4h));
+				addMetric(metrics, "Buy", money(item.buyPrice), Color.WHITE);
+				addMetric(metrics, "Sell", money(item.sellPrice), Color.WHITE);
+				addMetric(metrics, "Net profit", money(item.netProfit), profitColor(item.netProfit));
+				addMetric(metrics, "ROI", percent(item.roiPercent), profitColor(item.roiPercent));
+				addMetric(metrics, "24h volume", number(item.volume24h), Color.WHITE);
+				addMetric(metrics, "4h limit", number(item.buyLimit4h), Color.WHITE);
 				break;
 			case ALCH:
-				addMetric(details, "Buy", money(item.buyPrice));
-				addMetric(details, "Alch value", money(item.alchValue));
-				addMetric(details, "Profit / alch", money(item.profitPerAlch));
-				addMetric(details, "ROI", percent(item.roiPercent));
-				addMetric(details, "Hourly estimate", money(item.hourlyProfitEstimate));
-				addMetric(details, "24h volume", number(item.volume24h));
-				addMetric(details, "4h limit", number(item.buyLimit4h));
+				addMetric(metrics, "Buy", money(item.buyPrice), Color.WHITE);
+				addMetric(metrics, "Alch value", money(item.alchValue), Color.WHITE);
+				addMetric(metrics, "Profit / alch", money(item.profitPerAlch), profitColor(item.profitPerAlch));
+				addMetric(metrics, "ROI", percent(item.roiPercent), profitColor(item.roiPercent));
+				addMetric(metrics, "Hourly", money(item.hourlyProfitEstimate), Color.WHITE);
+				addMetric(metrics, "24h volume", number(item.volume24h), Color.WHITE);
+				addMetric(metrics, "4h limit", number(item.buyLimit4h), Color.WHITE);
 				break;
 			case FLUX:
-				addMetric(details, "Signal", item.signal);
-				addMetric(details, "Instant buy", money(item.instantBuyPrice));
-				addMetric(details, "Instant sell", money(item.instantSellPrice));
-				addMetric(details, "Change", percent(item.priceChangePercent));
-				addMetric(details, "Volume spike", multiplier(item.volumeSpike));
-				addMetric(details, "Recent volume", number(item.volume5m));
-				addMetric(details, "24h volume", number(item.volume24h));
+				addMetric(metrics, "Signal", item.signal, Color.WHITE);
+				addMetric(metrics, "Change", percent(item.priceChangePercent), profitColor(item.priceChangePercent));
+				addMetric(metrics, "Instant buy", money(item.instantBuyPrice), Color.WHITE);
+				addMetric(metrics, "Instant sell", money(item.instantSellPrice), Color.WHITE);
+				addMetric(metrics, "Volume spike", multiplier(item.volumeSpike), Color.WHITE);
+				addMetric(metrics, "Recent vol.", number(item.volume5m), Color.WHITE);
+				addMetric(metrics, "24h volume", number(item.volume24h), Color.WHITE);
 				break;
 			default:
 				break;
 		}
+		row.add(metrics, BorderLayout.CENTER);
 		SidebarContentPanel.lockWidth(row);
 		return row;
 	}
 
-	private static void addMetric(JPanel panel, String label, String value)
+	private static void addMetric(JPanel panel, String label, String value, Color valueColor)
 	{
-		panel.add(PluginUi.caption(label + ": " + (value == null ? PluginUi.PLACEHOLDER : value)));
+		JPanel metric = new JPanel(new BorderLayout(0, PluginUi.SPACING_XS));
+		metric.setOpaque(false);
+		JLabel name = PluginUi.caption(label);
+		name.setForeground(PluginUi.TEXT_HINT);
+		JLabel amount = PluginUi.caption(value == null ? PluginUi.PLACEHOLDER : value);
+		amount.setFont(FontManager.getRunescapeBoldFont());
+		amount.setForeground(valueColor);
+		metric.add(name, BorderLayout.NORTH);
+		metric.add(amount, BorderLayout.CENTER);
+		panel.add(metric);
+	}
+
+	private static Color profitColor(Long value)
+	{
+		return value == null ? Color.WHITE : value >= 0 ? PluginUi.POSITIVE : PluginUi.NEGATIVE;
+	}
+
+	private static Color profitColor(Double value)
+	{
+		return value == null ? Color.WHITE : value >= 0 ? PluginUi.POSITIVE : PluginUi.NEGATIVE;
 	}
 
 	private void updateActiveChips()
@@ -1386,6 +1436,7 @@ class FlipSuggestionsPanel extends PluginPanel
 
 	private static void styleToggle(JToggleButton button, boolean selected)
 	{
+		SwingUtil.removeButtonDecorations(button);
 		button.setFont(FontManager.getRunescapeSmallFont());
 		button.setForeground(selected ? ColorScheme.DARKER_GRAY_COLOR : ColorScheme.LIGHT_GRAY_COLOR);
 		button.setBackground(selected ? PluginUi.GOLD : ColorScheme.DARKER_GRAY_COLOR);
@@ -1393,10 +1444,12 @@ class FlipSuggestionsPanel extends PluginPanel
 		button.setBorder(BorderFactory.createLineBorder(ColorScheme.MEDIUM_GRAY_COLOR));
 		button.setMargin(new Insets(2, 4, 2, 4));
 		button.setOpaque(true);
+		button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 	}
 
 	private static void styleChip(JToggleButton button)
 	{
+		SwingUtil.removeButtonDecorations(button);
 		button.setFont(FontManager.getRunescapeSmallFont());
 		button.setForeground(button.isSelected() ? ColorScheme.DARKER_GRAY_COLOR : ColorScheme.LIGHT_GRAY_COLOR);
 		button.setBackground(button.isSelected() ? PluginUi.GOLD : ColorScheme.DARKER_GRAY_COLOR);
@@ -1404,10 +1457,12 @@ class FlipSuggestionsPanel extends PluginPanel
 		button.setBorder(BorderFactory.createLineBorder(ColorScheme.MEDIUM_GRAY_COLOR));
 		button.setMargin(new Insets(2, 5, 2, 5));
 		button.setOpaque(true);
+		button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 	}
 
 	private static void styleChip(JButton button)
 	{
+		SwingUtil.removeButtonDecorations(button);
 		button.setFont(FontManager.getRunescapeSmallFont());
 		button.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		button.setBackground(ColorScheme.DARKER_GRAY_COLOR);
@@ -1415,6 +1470,7 @@ class FlipSuggestionsPanel extends PluginPanel
 		button.setBorder(BorderFactory.createLineBorder(ColorScheme.MEDIUM_GRAY_COLOR));
 		button.setMargin(new Insets(2, 5, 2, 5));
 		button.setOpaque(true);
+		button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 	}
 
 	private static final class TabSettings
