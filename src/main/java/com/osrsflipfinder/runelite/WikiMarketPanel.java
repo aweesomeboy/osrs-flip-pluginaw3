@@ -6,9 +6,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -24,6 +22,10 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.text.AbstractDocument;
+import javax.swing.text.AttributeSet;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.DocumentFilter;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.ui.ColorScheme;
@@ -36,20 +38,35 @@ public class WikiMarketPanel extends PluginPanel
 {
 	private static final long REFRESH_INTERVAL_SECONDS = 60L;
 	private static final int MAX_ROWS = 150;
-	private static final String[] SORTS = {"Net / item", "Net ROI", "5m volume"};
+	private static final String[] SORTS = {"Net / item", "Net ROI", "5m volume", "Profit at limit"};
+	private static final String[] REFRESH_INTERVALS = {"1 minute", "5 minutes", "15 minutes", "Manual"};
 
 	private final WikiPriceClient priceClient;
 	private final ItemManager itemManager;
 	private final ScheduledExecutorService executorService;
 	private final JTextField searchField = PluginUi.textField("");
 	private final JComboBox<String> sortField = new JComboBox<>(SORTS);
-	private final JCheckBox membersOnly = PluginUi.checkBox("Members only", false);
+	private final JComboBox<String> refreshInterval = new JComboBox<>(REFRESH_INTERVALS);
+	private final JComboBox<String> membersFilter = new JComboBox<>(new String[]{"All items", "Members only", "Free to play"});
+	private final JTextField minBuyPrice = numericField(false);
+	private final JTextField maxBuyPrice = numericField(false);
+	private final JTextField minSellPrice = numericField(false);
+	private final JTextField maxSellPrice = numericField(false);
+	private final JTextField minNetProfit = numericField(false);
+	private final JTextField minNetRoi = numericField(true);
+	private final JTextField minVolume5m = numericField(false);
+	private final JTextField minLimitProfit = numericField(false);
+	private final JCheckBox positiveOnly = PluginUi.checkBox("Positive profit only", true);
+	private final JCheckBox knownBuyLimitOnly = PluginUi.checkBox("Known buy limit only", false);
+	private final JCheckBox ascendingOrder = PluginUi.checkBox("Ascending order", false);
 	private final JLabel statusLabel = PluginUi.caption("Loading Wiki prices...");
+	private final JLabel filterStatus = PluginUi.hint(" ");
 	private final JPanel rows = PluginUi.listContainer();
 	private volatile List<WikiPriceClient.WikiItemPrice> latestItems = new ArrayList<>();
 	private volatile long updatedAtMs;
 	private final AtomicBoolean fetchInProgress = new AtomicBoolean();
 	private ScheduledFuture<?> refreshTask;
+	private boolean started;
 
 	@Inject
 	WikiMarketPanel(
@@ -70,6 +87,8 @@ public class WikiMarketPanel extends PluginPanel
 		sortField.setSelectedIndex(0);
 		JButton refreshButton = PluginUi.secondaryButton("Refresh");
 		refreshButton.addActionListener(e -> refresh());
+		JButton resetButton = PluginUi.secondaryButton("Reset filters");
+		resetButton.addActionListener(e -> resetFilters());
 		searchField.getDocument().addDocumentListener(new DocumentListener()
 		{
 			@Override
@@ -80,17 +99,27 @@ public class WikiMarketPanel extends PluginPanel
 			public void changedUpdate(DocumentEvent e) { render(); }
 		});
 		sortField.addActionListener(e -> render());
-		membersOnly.addActionListener(e -> render());
+		membersFilter.addActionListener(e -> render());
+		positiveOnly.addActionListener(e -> render());
+		knownBuyLimitOnly.addActionListener(e -> render());
+		ascendingOrder.addActionListener(e -> render());
+		refreshInterval.addActionListener(e -> scheduleRefresh());
+		addFilterListeners(
+			minBuyPrice, maxBuyPrice, minSellPrice, maxSellPrice,
+			minNetProfit, minNetRoi, minVolume5m, minLimitProfit
+		);
 
 		add(PluginUi.header("OSRS Flips", "Standalone Wiki-powered market data", null));
 		add(intro);
 		add(PluginUi.gap(PluginUi.SPACING_SM));
 		add(PluginUi.labeledField("Search items", searchField));
-		JPanel options = PluginUi.buttonRow(sortField, refreshButton);
-		PluginUi.fullWidth(options);
-		add(options);
-		add(PluginUi.indented(membersOnly));
+		add(PluginUi.labeledField("Sort by", sortField));
+		add(PluginUi.labeledField("Auto-refresh", refreshInterval));
+		PluginUi.fullWidth(refreshButton);
+		add(refreshButton);
+		add(advancedFilters(resetButton));
 		add(statusLabel);
+		add(filterStatus);
 		add(PluginUi.gap(PluginUi.SPACING_SM));
 		add(rows);
 		SidebarContentPanel.lockWidth(this);
@@ -98,25 +127,115 @@ public class WikiMarketPanel extends PluginPanel
 
 	void start()
 	{
+		started = true;
 		refresh();
-		if (refreshTask == null)
-		{
-			refreshTask = executorService.scheduleWithFixedDelay(
-				this::refresh,
-				REFRESH_INTERVAL_SECONDS,
-				REFRESH_INTERVAL_SECONDS,
-				TimeUnit.SECONDS
-			);
-		}
+		scheduleRefresh();
 	}
 
 	void shutdown()
+	{
+		started = false;
+		if (refreshTask != null)
+		{
+			refreshTask.cancel(false);
+			refreshTask = null;
+		}
+	}
+
+	private JPanel advancedFilters(JButton resetButton)
+	{
+		JPanel body = new SidebarContentPanel();
+		body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+		body.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		body.add(PluginUi.labeledField("Members", membersFilter));
+		body.add(PluginUi.labeledField("Buy price min (GP)", minBuyPrice));
+		body.add(PluginUi.labeledField("Buy price max (GP)", maxBuyPrice));
+		body.add(PluginUi.labeledField("Sell price min (GP)", minSellPrice));
+		body.add(PluginUi.labeledField("Sell price max (GP)", maxSellPrice));
+		body.add(PluginUi.labeledField("Min net profit / item", minNetProfit));
+		body.add(PluginUi.labeledField("Min net ROI (%)", minNetRoi));
+		body.add(PluginUi.labeledField("Min 5m volume (items)", minVolume5m));
+		body.add(PluginUi.labeledField("Min profit at buy limit", minLimitProfit));
+		body.add(PluginUi.indented(positiveOnly));
+		body.add(PluginUi.indented(knownBuyLimitOnly));
+		body.add(PluginUi.indented(ascendingOrder));
+		PluginUi.fullWidth(resetButton);
+		body.add(resetButton);
+		SidebarContentPanel.lockWidth(body);
+
+		PluginUi.CollapsibleSection section = PluginUi.collapsibleSection("Filters", body, false);
+		return section.wrapper();
+	}
+
+	private void addFilterListeners(JTextField... fields)
+	{
+		DocumentListener listener = new DocumentListener()
+		{
+			@Override
+			public void insertUpdate(DocumentEvent e) { render(); }
+			@Override
+			public void removeUpdate(DocumentEvent e) { render(); }
+			@Override
+			public void changedUpdate(DocumentEvent e) { render(); }
+		};
+		for (JTextField field : fields)
+		{
+			field.getDocument().addDocumentListener(listener);
+		}
+	}
+
+	private void resetFilters()
+	{
+		searchField.setText("");
+		sortField.setSelectedIndex(0);
+		membersFilter.setSelectedIndex(0);
+		minBuyPrice.setText("");
+		maxBuyPrice.setText("");
+		minSellPrice.setText("");
+		maxSellPrice.setText("");
+		minNetProfit.setText("");
+		minNetRoi.setText("");
+		minVolume5m.setText("");
+		minLimitProfit.setText("");
+		positiveOnly.setSelected(true);
+		knownBuyLimitOnly.setSelected(false);
+		ascendingOrder.setSelected(false);
+		render();
+	}
+
+	private void scheduleRefresh()
 	{
 		if (refreshTask != null)
 		{
 			refreshTask.cancel(false);
 			refreshTask = null;
 		}
+		if (!started)
+		{
+			return;
+		}
+
+		long intervalSeconds;
+		switch (refreshInterval.getSelectedIndex())
+		{
+			case 1:
+				intervalSeconds = TimeUnit.MINUTES.toSeconds(5);
+				break;
+			case 2:
+				intervalSeconds = TimeUnit.MINUTES.toSeconds(15);
+				break;
+			case 3:
+				return;
+			default:
+				intervalSeconds = REFRESH_INTERVAL_SECONDS;
+				break;
+		}
+		refreshTask = executorService.scheduleWithFixedDelay(
+			this::refresh,
+			intervalSeconds,
+			intervalSeconds,
+			TimeUnit.SECONDS
+		);
 	}
 
 	private void refresh()
@@ -163,34 +282,12 @@ public class WikiMarketPanel extends PluginPanel
 			SwingUtilities.invokeLater(this::render);
 			return;
 		}
-		String query = searchField.getText().trim().toLowerCase(Locale.ROOT);
-		List<WikiPriceClient.WikiItemPrice> visible = new ArrayList<>();
-		for (WikiPriceClient.WikiItemPrice item : latestItems)
-		{
-			if (item.netProfit <= 0 || (membersOnly.isSelected() && !item.members))
-			{
-				continue;
-			}
-			if (!query.isEmpty() && !item.name.toLowerCase(Locale.ROOT).contains(query)
-				&& !String.valueOf(item.id).contains(query))
-			{
-				continue;
-			}
-			visible.add(item);
-		}
-		Comparator<WikiPriceClient.WikiItemPrice> comparator;
-		switch (sortField.getSelectedIndex())
-		{
-			case 1:
-				comparator = Comparator.comparingDouble(item -> item.netRoi);
-				break;
-			case 2:
-				comparator = Comparator.comparingLong(item -> item.volume5m);
-				break;
-			default:
-				comparator = Comparator.comparingLong(item -> item.netProfit);
-		}
-		visible.sort(comparator.reversed());
+		WikiMarketFilters.Criteria criteria = readCriteria();
+		String validationError = validateCriteria(criteria);
+		PluginUi.setMultilineCaption(filterStatus, validationError == null ? " " : validationError);
+		List<WikiPriceClient.WikiItemPrice> visible = validationError == null
+			? WikiMarketFilters.filterAndSort(latestItems, criteria)
+			: List.of();
 
 		rows.removeAll();
 		int count = Math.min(MAX_ROWS, visible.size());
@@ -202,7 +299,7 @@ public class WikiMarketPanel extends PluginPanel
 		{
 			rows.add(PluginUi.hint(latestItems.isEmpty()
 				? "Waiting for Wiki price data..."
-				: "No positive after-tax margins match this filter."));
+				: validationError == null ? "No items match these filters." : "Fix the filter values to see results."));
 		}
 		else if (visible.size() > MAX_ROWS)
 		{
@@ -210,6 +307,149 @@ public class WikiMarketPanel extends PluginPanel
 		}
 		rows.revalidate();
 		rows.repaint();
+	}
+
+	private WikiMarketFilters.Criteria readCriteria()
+	{
+		WikiMarketFilters.Criteria criteria = new WikiMarketFilters.Criteria();
+		criteria.query = searchField.getText();
+		criteria.members = membersFilter.getSelectedIndex() == 1
+			? WikiMarketFilters.Members.MEMBERS
+			: membersFilter.getSelectedIndex() == 2 ? WikiMarketFilters.Members.FREE : WikiMarketFilters.Members.ALL;
+		switch (sortField.getSelectedIndex())
+		{
+			case 1:
+				criteria.sortBy = WikiMarketFilters.SortBy.ROI;
+				break;
+			case 2:
+				criteria.sortBy = WikiMarketFilters.SortBy.VOLUME;
+				break;
+			case 3:
+				criteria.sortBy = WikiMarketFilters.SortBy.LIMIT_PROFIT;
+				break;
+			default:
+				criteria.sortBy = WikiMarketFilters.SortBy.NET_PROFIT;
+				break;
+		}
+		criteria.minBuyPrice = parseLong(minBuyPrice);
+		criteria.maxBuyPrice = parseLong(maxBuyPrice);
+		criteria.minSellPrice = parseLong(minSellPrice);
+		criteria.maxSellPrice = parseLong(maxSellPrice);
+		criteria.minNetProfit = parseLong(minNetProfit);
+		criteria.minNetRoi = parseDouble(minNetRoi);
+		criteria.minVolume5m = parseLong(minVolume5m);
+		criteria.minLimitProfit = parseLong(minLimitProfit);
+		criteria.positiveOnly = positiveOnly.isSelected();
+		criteria.knownBuyLimitOnly = knownBuyLimitOnly.isSelected();
+		criteria.descending = !ascendingOrder.isSelected();
+		return criteria;
+	}
+
+	private String validateCriteria(WikiMarketFilters.Criteria criteria)
+	{
+		if (!validLong(minBuyPrice) || !validLong(maxBuyPrice) || !validLong(minSellPrice)
+			|| !validLong(maxSellPrice) || !validLong(minNetProfit) || !validDouble(minNetRoi)
+			|| !validLong(minVolume5m) || !validLong(minLimitProfit))
+		{
+			return "Use non-negative numbers for filter values.";
+		}
+		if (criteria.minBuyPrice != null && criteria.maxBuyPrice != null
+			&& criteria.minBuyPrice > criteria.maxBuyPrice)
+		{
+			return "Minimum buy price cannot exceed maximum buy price.";
+		}
+		if (criteria.minSellPrice != null && criteria.maxSellPrice != null
+			&& criteria.minSellPrice > criteria.maxSellPrice)
+		{
+			return "Minimum sell price cannot exceed maximum sell price.";
+		}
+		if (criteria.minNetRoi != null && criteria.minNetRoi < 0)
+		{
+			return "Minimum ROI must be non-negative.";
+		}
+		return null;
+	}
+
+	private static JTextField numericField(boolean decimal)
+	{
+		JTextField field = PluginUi.textField("");
+		((AbstractDocument) field.getDocument()).setDocumentFilter(new NumericDocumentFilter(decimal));
+		return field;
+	}
+
+	private static Long parseLong(JTextField field)
+	{
+		String value = field.getText().trim();
+		if (value.isEmpty())
+		{
+			return null;
+		}
+		try
+		{
+			return Long.parseLong(value);
+		}
+		catch (NumberFormatException ex)
+		{
+			return null;
+		}
+	}
+
+	private static Double parseDouble(JTextField field)
+	{
+		String value = field.getText().trim();
+		if (value.isEmpty())
+		{
+			return null;
+		}
+		try
+		{
+			return Double.parseDouble(value);
+		}
+		catch (NumberFormatException ex)
+		{
+			return null;
+		}
+	}
+
+	private static boolean validLong(JTextField field)
+	{
+		return field.getText().isEmpty() || parseLong(field) != null;
+	}
+
+	private static boolean validDouble(JTextField field)
+	{
+		Double value = parseDouble(field);
+		return field.getText().isEmpty() || value != null && Double.isFinite(value);
+	}
+
+	private static final class NumericDocumentFilter extends DocumentFilter
+	{
+		private final boolean decimal;
+
+		private NumericDocumentFilter(boolean decimal)
+		{
+			this.decimal = decimal;
+		}
+
+		@Override
+		public void insertString(FilterBypass fb, int offset, String string, AttributeSet attr)
+			throws BadLocationException
+		{
+			replace(fb, offset, 0, string, attr);
+		}
+
+		@Override
+		public void replace(FilterBypass fb, int offset, int length, String text, AttributeSet attrs)
+			throws BadLocationException
+		{
+			String current = fb.getDocument().getText(0, fb.getDocument().getLength());
+			String replacement = text == null ? "" : text;
+			String updated = current.substring(0, offset) + replacement + current.substring(offset + length);
+			if (updated.isEmpty() || updated.matches(decimal ? "\\d*(\\.\\d*)?" : "\\d*"))
+			{
+				fb.replace(offset, length, replacement, attrs);
+			}
+		}
 	}
 
 	private JPanel buildRow(WikiPriceClient.WikiItemPrice item)
@@ -234,12 +474,16 @@ public class WikiMarketPanel extends PluginPanel
 
 		JLabel prices = new JLabel("<html>Buy " + MarketFormat.gp(item.buyPrice)
 			+ " · Sell " + MarketFormat.gp(item.sellPrice)
-			+ " · Net <font color='#8fce8a'>" + MarketFormat.signedGp(item.netProfit) + "</font></html>");
+			+ " · Net <font color='" + (item.netProfit >= 0 ? "#8fce8a" : "#e06c75") + "'>"
+			+ MarketFormat.signedGp(item.netProfit) + "</font></html>");
 		prices.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		prices.setFont(FontManager.getRunescapeSmallFont());
 		JLabel stats = new JLabel(MarketFormat.percent(item.netRoi) + " ROI · "
-			+ MarketFormat.gp(item.volume5m) + " traded / 5m"
-			+ (item.members ? " · Members" : ""));
+			+ String.format("%,d", item.volume5m) + " traded / 5m"
+			+ (item.members ? " · Members" : " · F2P")
+			+ (item.buyLimit != null && item.buyLimit > 0
+				? " · Limit " + item.buyLimit + " · " + MarketFormat.signedGp(item.maxNetProfit) + " at limit"
+				: " · Limit unknown"));
 		stats.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		stats.setFont(FontManager.getRunescapeSmallFont());
 		details.add(name);

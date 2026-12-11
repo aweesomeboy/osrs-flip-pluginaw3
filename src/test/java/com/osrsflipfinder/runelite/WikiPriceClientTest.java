@@ -35,7 +35,7 @@ public class WikiPriceClientTest
 	public void fetchesWikiDataAndCalculatesAfterTaxMargin() throws Exception
 	{
 		server.enqueue(new MockResponse().setBody(
-			"{\"data\":[{\"id\":4151,\"name\":\"Abyssal whip\",\"members\":true,\"limit\":70}]}"
+			"[{\"id\":4151,\"name\":\"Abyssal whip\",\"members\":true,\"limit\":70}]"
 		));
 		server.enqueue(new MockResponse().setBody(
 			"{\"data\":{\"4151\":{\"high\":125,\"highTime\":100,\"low\":95,\"lowTime\":101}}}"
@@ -77,8 +77,8 @@ public class WikiPriceClientTest
 	public void fallsBackToLatestPricesAndSkipsMissingPriceItems() throws Exception
 	{
 		server.enqueue(new MockResponse().setBody(
-			"{\"data\":[{\"id\":4151,\"name\":\"Abyssal whip\",\"members\":true},"
-				+ "{\"id\":2,\"name\":\"Cannonball\",\"members\":false}]}"
+			"[{\"id\":4151,\"name\":\"Abyssal whip\",\"members\":true},"
+				+ "{\"id\":2,\"name\":\"Cannonball\",\"members\":false}]"
 		));
 		server.enqueue(new MockResponse().setBody(
 			"{\"data\":{\"4151\":{\"high\":1000,\"highTime\":50,\"low\":900,\"lowTime\":51},"
@@ -96,6 +96,58 @@ public class WikiPriceClientTest
 		assertEquals(1, snapshot.items.size());
 		assertEquals(900L, snapshot.items.get(0).buyPrice);
 		assertEquals(1000L, snapshot.items.get(0).sellPrice);
+		assertEquals(0L, snapshot.items.get(0).maxNetProfit);
+	}
+
+	@Test
+	public void acceptsLatestPricesAboveIntegerRange() throws Exception
+	{
+		server.enqueue(new MockResponse().setBody(
+			"[{\"id\":4151,\"name\":\"Abyssal whip\",\"members\":true,\"limit\":70}]"
+		));
+		server.enqueue(new MockResponse().setBody(
+			"{\"data\":{\"4151\":{\"high\":8300000000,\"highTime\":100,"
+				+ "\"low\":8075000000,\"lowTime\":100}}}"
+		));
+		server.enqueue(new MockResponse().setBody("{\"timestamp\":100,\"data\":{}}"));
+
+		WikiPriceClient client = new WikiPriceClient(
+			new OkHttpClient(),
+			new Gson(),
+			server.url("/api/v1/osrs").toString().replaceAll("/$", "")
+		);
+		WikiPriceClient.MarketSnapshot snapshot = client.fetchMarket();
+
+		assertEquals(1, snapshot.items.size());
+		assertEquals(8075000000L, snapshot.items.get(0).buyPrice);
+		assertEquals(8300000000L, snapshot.items.get(0).sellPrice);
+	}
+
+	@Test
+	public void reportsEndpointForInvalidPayload() throws Exception
+	{
+		server.enqueue(new MockResponse().setBody(
+			"[{\"id\":4151,\"name\":\"Abyssal whip\",\"members\":true,\"limit\":70}]"
+		));
+		server.enqueue(new MockResponse().setBody(
+			"{\"data\":{\"4151\":{\"high\":\"not-a-price\",\"low\":100}}}"
+		));
+
+		WikiPriceClient client = new WikiPriceClient(
+			new OkHttpClient(),
+			new Gson(),
+			server.url("/api/v1/osrs").toString().replaceAll("/$", "")
+		);
+		try
+		{
+			client.fetchMarket();
+		}
+		catch (IOException ex)
+		{
+			assertTrue(ex.getMessage().contains("/latest"));
+			return;
+		}
+		throw new AssertionError("Expected the invalid latest-price payload to be reported");
 	}
 
 	@Test

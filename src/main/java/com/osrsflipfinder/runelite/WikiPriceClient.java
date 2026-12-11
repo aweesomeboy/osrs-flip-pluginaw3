@@ -1,6 +1,8 @@
 package com.osrsflipfinder.runelite;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -22,8 +24,6 @@ public class WikiPriceClient
 	private static final String USER_AGENT =
 		"osrs-flip-plugin/2.0.3 (RuneLite plugin; https://github.com/aweesomeboy/osrs-flip-pluginaw3)";
 	private static final long MAPPING_TTL_MS = 24L * 60L * 60L * 1000L;
-	private static final int DEFAULT_BUY_LIMIT = 1;
-
 	private final OkHttpClient httpClient;
 	private final Gson gson;
 	private final String apiBaseUrl;
@@ -84,7 +84,7 @@ public class WikiPriceClient
 				: nonNegative(recent.highPriceVolume) + nonNegative(recent.lowPriceVolume);
 			long tax = GeTax.geTaxPerItem(sell, item.id);
 			long net = sell - buy - tax;
-			long qty = item.limit != null && item.limit > 0 ? item.limit : DEFAULT_BUY_LIMIT;
+			long qty = item.limit != null && item.limit > 0 ? item.limit : 0L;
 			long lastSeen = Math.max(nonNegative(current.highTime), nonNegative(current.lowTime)) * 1000L;
 			if (lastSeen > updatedAtMs)
 			{
@@ -119,12 +119,24 @@ public class WikiPriceClient
 			{
 				return mapping;
 			}
-			MappingResponse response = get("/mapping", MappingResponse.class);
-			if (response == null || response.data == null || response.data.isEmpty())
+			JsonArray response = get("/mapping", JsonArray.class);
+			if (response == null || response.size() == 0)
 			{
 				throw new IOException("The Wiki price API returned no item mapping");
 			}
-			mapping = response.data;
+			List<MappingItem> items = new ArrayList<>(response.size());
+			try
+			{
+				for (JsonElement element : response)
+				{
+					items.add(gson.fromJson(element, MappingItem.class));
+				}
+			}
+			catch (JsonParseException ex)
+			{
+				throw new IOException("Invalid item mapping from the Wiki price API", ex);
+			}
+			mapping = items;
 			mappingFetchedAtMs = now;
 			return mapping;
 		}
@@ -151,12 +163,12 @@ public class WikiPriceClient
 			}
 			catch (JsonParseException ex)
 			{
-				throw new IOException("Invalid response from the Wiki price API", ex);
+				throw new IOException("Invalid response from the Wiki price API at " + path, ex);
 			}
 		}
 	}
 
-	private static long positiveOrFallback(Integer primary, Integer fallback)
+	private static long positiveOrFallback(Long primary, Long fallback)
 	{
 		if (primary != null && primary > 0)
 		{
@@ -165,7 +177,7 @@ public class WikiPriceClient
 		return fallback != null && fallback > 0 ? fallback : 0L;
 	}
 
-	private static long nonNegative(Integer value)
+	private static long nonNegative(Long value)
 	{
 		return value == null ? 0L : Math.max(0, value);
 	}
@@ -221,11 +233,6 @@ public class WikiPriceClient
 		}
 	}
 
-	private static final class MappingResponse
-	{
-		private List<MappingItem> data;
-	}
-
 	private static final class MappingItem
 	{
 		private int id;
@@ -241,10 +248,10 @@ public class WikiPriceClient
 
 	private static final class LatestPrice
 	{
-		private Integer high;
-		private Integer highTime;
-		private Integer low;
-		private Integer lowTime;
+		private Long high;
+		private Long highTime;
+		private Long low;
+		private Long lowTime;
 	}
 
 	private static final class FiveMinuteResponse
@@ -255,9 +262,9 @@ public class WikiPriceClient
 
 	private static final class FiveMinutePrice
 	{
-		private Integer avgHighPrice;
-		private Integer highPriceVolume;
-		private Integer avgLowPrice;
-		private Integer lowPriceVolume;
+		private Long avgHighPrice;
+		private Long highPriceVolume;
+		private Long avgLowPrice;
+		private Long lowPriceVolume;
 	}
 }
