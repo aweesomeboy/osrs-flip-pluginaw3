@@ -46,7 +46,7 @@ export JAVA_HOME
 export PATH="${JAVA_HOME}/bin:${PATH}"
 
 SIDELOAD_DIR="${HOME}/.runelite/sideloaded-plugins"
-SIDELOAD_JAR=$(ls "${SIDELOAD_DIR}"/flipx-plugin-*-all.jar 2>/dev/null | head -1 || true)
+SIDELOAD_JAR=$(ls "${SIDELOAD_DIR}"/osrs-flip-plugin-*-all.jar 2>/dev/null | head -1 || true)
 SIDELOAD_BAK=""
 if [[ -n "${SIDELOAD_JAR}" ]]; then
 	SIDELOAD_BAK="${SIDELOAD_JAR}.dev-bak"
@@ -66,10 +66,9 @@ restore_sideload() {
 trap restore_sideload EXIT
 
 echo "Using Java: $("${JAVA_HOME}/bin/java" -version 2>&1 | head -1)"
-echo "API base URL: https://www.flipx.gg (local app: ./gradlew run -Dflipx.baseUrl=http://localhost:3000)"
+echo "Market data source: https://prices.runescape.wiki/api/v1/osrs"
 echo "Quit RuneLite.app first if it is running."
-echo "After startup: Configuration → search \"FlipX\" → enable"
-echo "Then open the FlipX sidebar panel to pair."
+echo "Then open the OSRS Flips sidebar panel."
 echo ""
 
 exec ./gradlew run

@@ -2,7 +2,7 @@ plugins {
 	id 'java'
 }
 
-version = '1.0.0'
+version = '2.0.0'
 
 repositories {
 	mavenLocal()
@@ -46,16 +46,12 @@ tasks.register('run', JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = pluginMainClass
 
-	def flipxBaseUrl = System.getProperty('flipx.baseUrl')
 	def runJvmArgs = [
 		'-ea',
 		'--add-opens=java.desktop/com.apple.eawt=ALL-UNNAMED',
 		'--add-opens=java.base/java.net=ALL-UNNAMED',
 		'--add-opens=java.base/java.io=ALL-UNNAMED',
 	]
-	if (flipxBaseUrl) {
-		runJvmArgs.add("-Dflipx.baseUrl=${flipxBaseUrl}")
-	}
 	jvmArgs runJvmArgs
 	args "--developer-mode", "--debug"
 }

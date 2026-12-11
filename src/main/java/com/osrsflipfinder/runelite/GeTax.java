@@ -2,7 +2,7 @@ package com.osrsflipfinder.runelite;
 
 import java.util.Set;
 
-/** GE sales tax — keep in sync with FlipX web {@code geTaxPerItem}. */
+/** Local estimate of the Grand Exchange sales tax. */
 final class GeTax
 {
 	private static final double GE_TAX_RATE = 0.02;

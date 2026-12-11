@@ -35,7 +35,7 @@ import net.runelite.client.util.LinkBrowser;
 import net.runelite.client.util.SwingUtil;
 
 /**
- * Shared RuneLite-native styling for the FlipX sidebar.
+ * Shared RuneLite-native styling for the market sidebar.
  *
  * <p>Content must stay within {@link PluginPanel#PANEL_WIDTH}. The client reserves
  * {@link PluginPanel#SCROLLBAR_WIDTH} beside that column via {@code PluginPanel}'s
