@@ -1,8 +1,10 @@
 package com.osrsflipfinder.runelite;
 
 import java.awt.image.BufferedImage;
+import com.google.inject.Provides;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
@@ -12,30 +14,48 @@ import net.runelite.client.util.ImageUtil;
 @Slf4j
 @PluginDescriptor(
 	name = "OSRS Flips",
-	description = "Browse local flip margins using live prices from the Old School RuneScape Wiki.",
+	description = "Browse Wiki market prices and GP Pilot flip suggestions.",
 	tags = {"grand exchange", "flipping", "ge", "market", "prices"}
 )
 public class OsrsFlipFinderPlugin extends Plugin
 {
+	@Provides
+	FlipFinderConfig provideConfig(ConfigManager configManager)
+	{
+		return configManager.getConfig(FlipFinderConfig.class);
+	}
+
 	@Inject
 	private ClientToolbar clientToolbar;
 
 	@Inject
 	private WikiMarketPanel panel;
 
-	private NavigationButton navButton;
+	@Inject
+	private FlipSuggestionsPanel suggestionsPanel;
+
+	private NavigationButton wikiNavButton;
+	private NavigationButton suggestionsNavButton;
 
 	@Override
 	protected void startUp()
 	{
+		suggestionsPanel.start();
 		panel.start();
-		navButton = NavigationButton.builder()
-			.tooltip("OSRS Flips")
+		suggestionsNavButton = NavigationButton.builder()
+			.tooltip("Flip Suggestions")
 			.icon(loadIcon())
 			.priority(6)
+			.panel(suggestionsPanel)
+			.build();
+		wikiNavButton = NavigationButton.builder()
+			.tooltip("Wiki Market")
+			.icon(loadIcon())
+			.priority(7)
 			.panel(panel)
 			.build();
-		clientToolbar.addNavigation(navButton);
+		clientToolbar.addNavigation(suggestionsNavButton);
+		clientToolbar.addNavigation(wikiNavButton);
 		log.debug("OSRS Flips plugin started");
 	}
 
@@ -43,7 +63,9 @@ public class OsrsFlipFinderPlugin extends Plugin
 	protected void shutDown()
 	{
 		panel.shutdown();
-		clientToolbar.removeNavigation(navButton);
+		suggestionsPanel.shutdown();
+		clientToolbar.removeNavigation(wikiNavButton);
+		clientToolbar.removeNavigation(suggestionsNavButton);
 		log.debug("OSRS Flips plugin stopped");
 	}
 

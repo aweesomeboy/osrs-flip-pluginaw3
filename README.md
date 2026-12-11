@@ -1,6 +1,6 @@
 # OSRS Flips — RuneLite Plugin
 
-A standalone RuneLite market browser that reads live Old School RuneScape prices from the [OSRS Wiki prices API](https://prices.runescape.wiki/). It compares the Wiki's 5-minute average low/high prices, estimates Grand Exchange tax, and ranks positive after-tax margins locally. No account, pairing, API key, or separate web service is needed.
+A RuneLite market browser that compares live Old School RuneScape prices from the [OSRS Wiki prices API](https://prices.runescape.wiki/) and provides an optional flip-suggestions view backed by GP Pilot. The Wiki browser needs no account, pairing, or API key.
 
 **Price margins are estimates, not guaranteed fills.** This plugin does not automate or place trades.
 
@@ -13,8 +13,11 @@ A standalone RuneLite market browser that reads live Old School RuneScape prices
 - Sort ascending or descending by net profit, ROI, volume, buy price, sell price, capital required, price freshness, or estimated profit at the buy limit.
 - Choose automatic refresh every 1, 5, or 15 minutes, or refresh manually; item mappings are cached for 24 hours.
 - Click an item to open its OSRS Wiki page. Reset filters at any time; all calculations and filters run locally.
+- Open **Flip Suggestions** for Flips, High Alch, or Market Flux results. Filter by cash, search, membership, profitability, volume/ROI/profit presets, tab-specific options, sorting, and advanced ranges. Filters are persisted separately per tab; edits refresh after a 400 ms debounce, with requests limited to once per minute.
+- Active filters appear as removable chips, with a reset count and the API's total-result count. The panel only sends parameters supported by the selected tab and shows the server's error text for HTTP 400 responses.
+- Suggestions use `GET /api/public/flips`, `/api/public/alch`, or `/api/public/flux` on `gppilot.lovable.app`. The selected endpoint receives your IP address and the active query filters.
 
-The plugin requests `/mapping`, `/latest`, `/5m`, `/1h`, and `/24h` from `https://prices.runescape.wiki/api/v1/osrs`, and sends a descriptive User-Agent as required by the Wiki API. `/1h` and `/24h` are optional: if either is unavailable, live 5-minute prices still load and that window is marked unavailable. Market data is not sent to another service.
+The Wiki browser requests `/mapping`, `/latest`, `/5m`, `/1h`, and `/24h` from `https://prices.runescape.wiki/api/v1/osrs`, and sends a descriptive User-Agent as required by the Wiki API. `/1h` and `/24h` are optional: if either is unavailable, live 5-minute prices still load and that window is marked unavailable. Wiki price data remains local; the separate suggestions view sends its configured filters to the GP Pilot endpoint described above.
 
 ## Build
 
@@ -45,4 +48,4 @@ The selected window's average low price is used as the estimated buy price and a
 
 ## Privacy
 
-Only public market-price requests are made to the OSRS Wiki API. The plugin does not upload Grand Exchange activity, account identifiers, or inventory data.
+The Wiki browser requests public price data from the OSRS Wiki. The suggestions view sends its configured filters and search text to GP Pilot. It does not send account identifiers, inventory data, or Grand Exchange activity.

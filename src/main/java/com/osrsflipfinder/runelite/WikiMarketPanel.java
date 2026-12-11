@@ -48,6 +48,7 @@ public class WikiMarketPanel extends PluginPanel
 	private final WikiPriceClient priceClient;
 	private final ItemManager itemManager;
 	private final ScheduledExecutorService executorService;
+	private final JPanel content = new SidebarContentPanel();
 	private final JTextField searchField = PluginUi.textField("");
 	private final JComboBox<String> sortField = new JComboBox<>(SORTS);
 	private final JComboBox<WikiPriceClient.Timeframe> priceTimeframe =
@@ -95,10 +96,14 @@ public class WikiMarketPanel extends PluginPanel
 		this.priceClient = priceClient;
 		this.itemManager = itemManager;
 		this.executorService = executorService;
-		setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+		setLayout(new BorderLayout());
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
+		content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+		content.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		content.setBorder(PluginUi.pageInsets());
+		add(content, BorderLayout.NORTH);
 
-		JLabel intro = PluginUi.hint("Live prices from the Old School RuneScape Wiki. Margins are estimates, not guaranteed fills.");
+		JLabel intro = PluginUi.hint("Live OSRS Wiki prices. Profit estimates may not reflect actual fills.");
 		searchField.setToolTipText("Filter items by name");
 		sortField.setSelectedIndex(0);
 		JButton refreshButton = PluginUi.secondaryButton("Refresh");
@@ -129,21 +134,21 @@ public class WikiMarketPanel extends PluginPanel
 			maxCapitalAtLimit, maxPriceAgeMinutes
 		);
 
-		add(PluginUi.header("OSRS Flips", "Standalone Wiki-powered market data", null));
-		add(intro);
-		add(PluginUi.gap(PluginUi.SPACING_SM));
-		add(PluginUi.labeledField("Search items", searchField));
-		add(PluginUi.labeledField("Price window", priceTimeframe));
-		add(PluginUi.labeledField("Sort by", sortField));
-		add(PluginUi.labeledField("Auto-refresh", refreshInterval));
+		content.add(PluginUi.header("Wiki Market", "Local market estimates from OSRS Wiki", null));
+		content.add(intro);
+		content.add(PluginUi.gap(PluginUi.SPACING_SM));
+		content.add(PluginUi.labeledField("Search items", searchField));
+		content.add(PluginUi.labeledField("Price window", priceTimeframe));
+		content.add(PluginUi.labeledField("Sort by", sortField));
+		content.add(PluginUi.labeledField("Auto-refresh", refreshInterval));
 		PluginUi.fullWidth(refreshButton);
-		add(refreshButton);
-		add(advancedFilters(resetButton));
-		add(statusLabel);
-		add(filterStatus);
-		add(PluginUi.gap(PluginUi.SPACING_SM));
-		add(rows);
-		SidebarContentPanel.lockWidth(this);
+		content.add(refreshButton);
+		content.add(advancedFilters(resetButton));
+		content.add(statusLabel);
+		content.add(filterStatus);
+		content.add(PluginUi.gap(PluginUi.SPACING_SM));
+		content.add(rows);
+		SidebarContentPanel.lockWidth(content);
 	}
 
 	void start()
