@@ -4,13 +4,13 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.GrandExchangeOffer;
-import net.runelite.api.GrandExchangeOfferState;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.ui.overlay.Overlay;
@@ -18,30 +18,25 @@ import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
 
 /**
- * Display-only borders on GE offer slots when FlipX detects a pricing issue.
- * Only drawn on the slot grid — hidden in offer details/setup.
+ * Display-only status and estimated-profit colors on the GE slot grid.
+ * Hidden while offer details or setup are open.
  */
 class GeSlotHighlightOverlay extends Overlay
 {
-	private static final int SLOT_COUNT = 8;
-
 	private final Client client;
 	private final FlipFinderConfig config;
-	private final ItemsClient itemsClient;
-	private final GeSlotTracker slotTracker;
+	private final WikiPriceClient priceClient;
 
 	@Inject
 	GeSlotHighlightOverlay(
 		Client client,
 		FlipFinderConfig config,
-		ItemsClient itemsClient,
-		GeSlotTracker slotTracker
+		WikiPriceClient priceClient
 	)
 	{
 		this.client = client;
 		this.config = config;
-		this.itemsClient = itemsClient;
-		this.slotTracker = slotTracker;
+		this.priceClient = priceClient;
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
 	}
@@ -72,24 +67,24 @@ class GeSlotHighlightOverlay extends Overlay
 		}
 
 		GrandExchangeOffer[] offers = client.getGrandExchangeOffers();
-		if (offers == null)
+		if (offers == null || offers.length == 0)
 		{
 			return null;
 		}
 
-		long stagnationSec = config.tradeStagnationMinutes() * 60L;
 		List<ColoredRect> highlights = new ArrayList<>();
 
-		for (int slot = 0; slot < Math.min(SLOT_COUNT, offers.length); slot++)
+		long nowMillis = System.currentTimeMillis();
+		for (int slot = 0; slot < Math.min(GeSlotBounds.SLOT_COUNT, offers.length); slot++)
 		{
 			GrandExchangeOffer offer = offers[slot];
-			if (offer == null || offer.getState() == GrandExchangeOfferState.EMPTY)
+			if (GeSlotSnapshot.from(slot, offer).isEmpty())
 			{
 				continue;
 			}
 
-			Color border = borderForSlot(slot, offer, stagnationSec);
-			if (border == null)
+			GeOfferVisuals.Side side = GeOfferVisuals.sideFor(offer.getState());
+			if (side == null)
 			{
 				continue;
 			}
@@ -100,7 +95,10 @@ class GeSlotHighlightOverlay extends Overlay
 				continue;
 			}
 
-			highlights.add(new ColoredRect(canvas, border));
+			Color profitability = GeOfferVisuals.profitabilityColor(
+				GeOfferVisuals.estimatedNetPerItem(offer, priceClient.cachedPrice(offer.getItemId()), nowMillis)
+			);
+			highlights.add(new ColoredRect(canvas, profitability, GeOfferVisuals.sideColor(side)));
 		}
 
 		if (highlights.isEmpty())
@@ -114,173 +112,42 @@ class GeSlotHighlightOverlay extends Overlay
 			union = union.union(highlights.get(i).bounds);
 		}
 
-		setPreferredLocation(new java.awt.Point(union.x, union.y));
+		setPreferredLocation(new Point(union.x, union.y));
 
-		for (ColoredRect highlight : highlights)
+		Graphics2D overlayGraphics = (Graphics2D) graphics.create();
+		try
 		{
-			Rectangle r = highlight.bounds;
-			int x = r.x - union.x;
-			int y = r.y - union.y;
-			graphics.setColor(highlight.color);
-			graphics.setStroke(new BasicStroke(2f));
-			graphics.drawRoundRect(x, y, r.width, r.height, 6, 6);
+			overlayGraphics.setStroke(new BasicStroke(2f));
+			for (ColoredRect highlight : highlights)
+			{
+				Rectangle r = highlight.bounds;
+				int x = r.x - union.x;
+				int y = r.y - union.y;
+				overlayGraphics.setColor(highlight.borderColor);
+				overlayGraphics.drawRoundRect(x, y, r.width, r.height, 6, 6);
+				overlayGraphics.setColor(highlight.sideColor);
+				overlayGraphics.fillRoundRect(x + 3, y + 3, 3, Math.max(1, r.height - 6), 3, 3);
+			}
+		}
+		finally
+		{
+			overlayGraphics.dispose();
 		}
 
 		return new Dimension(union.width, union.height);
 	}
 
-	private Color borderForSlot(int slot, GrandExchangeOffer offer, long stagnationSec)
-	{
-		if (offer.getState() != GrandExchangeOfferState.BUYING
-			&& offer.getState() != GrandExchangeOfferState.SELLING)
-		{
-			return null;
-		}
-
-		boolean isBuy = offer.getState() == GrandExchangeOfferState.BUYING;
-		long limitPrice = GeOfferPricing.limitPrice(offer);
-		long unitFillPrice = GeOfferPricing.unitPrice(offer);
-		FlipOpportunity opp = itemsClient.peekOpportunity(offer.getItemId());
-
-		Color lockedLoss = lockedLossBorder(
-			isBuy,
-			limitPrice,
-			unitFillPrice,
-			offer.getItemId(),
-			offer.getQuantitySold(),
-			opp
-		);
-		if (lockedLoss != null)
-		{
-			return lockedLoss;
-		}
-
-		GeSlotTracker.SlotState tracked = slotTracker.snapshot().stream()
-			.filter(s -> s.slot == slot)
-			.findFirst()
-			.orElse(null);
-		long inactive = tracked != null ? tracked.inactiveSeconds() : 0;
-		boolean stagnant = inactive >= stagnationSec;
-
-		OfferPriceAnalyzer.Analysis analysis = OfferPriceAnalyzer.analyze(
-			isBuy,
-			limitPrice,
-			opp,
-			OfferPriceAnalyzer.DEFAULT_THRESHOLD_PERCENT,
-			stagnant,
-			inactive,
-			offer.getQuantitySold(),
-			offer.getTotalQuantity(),
-			stagnationSec,
-			unitFillPrice
-		);
-
-		if (analysis.action == OfferPriceAnalyzer.Action.ABORT_FLIP)
-		{
-			return PluginUi.NEGATIVE;
-		}
-		if (analysis.action == OfferPriceAnalyzer.Action.WAIT && analysis.issue != null)
-		{
-			return PluginUi.WARNING;
-		}
-		if (analysis.issue != null
-			&& (analysis.action == OfferPriceAnalyzer.Action.REPRICE_BUY
-			|| analysis.action == OfferPriceAnalyzer.Action.REPRICE_SELL))
-		{
-			return issueBorderColor(analysis.issue);
-		}
-		if (stagnant)
-		{
-			return PluginUi.WARNING.darker();
-		}
-		return null;
-	}
-
-	/**
-	 * Red when the current offer price implies zero or negative net after GE tax
-	 * (same economics as the copilot), even if the offer is within 1% of FlipX market.
-	 */
-	private static Color lockedLossBorder(
-		boolean isBuy,
-		long limitPrice,
-		long unitFillPrice,
-		int itemId,
-		int quantityFilled,
-		FlipOpportunity opp
-	)
-	{
-		if (opp == null || limitPrice <= 0)
-		{
-			return null;
-		}
-
-		long netAtOffer;
-		if (isBuy)
-		{
-			long buyForNet = GeOfferPricing.effectiveBuyForNet(
-				limitPrice,
-				opp.getEstimatedBuyPrice(),
-				quantityFilled,
-				unitFillPrice
-			);
-			long sellBasis = opp.getEstimatedSellPrice();
-			if (sellBasis <= 0)
-			{
-				return null;
-			}
-			netAtOffer = OfferPriceAnalyzer.estimateNetPerItem(buyForNet, sellBasis, itemId);
-		}
-		else
-		{
-			long sellForNet = GeOfferPricing.effectiveSellForNet(
-				limitPrice,
-				opp.getEstimatedSellPrice(),
-				quantityFilled,
-				unitFillPrice
-			);
-			long buyBasis = opp.getEstimatedBuyPrice();
-			if (buyBasis <= 0)
-			{
-				return null;
-			}
-			netAtOffer = OfferPriceAnalyzer.estimateNetPerItem(buyBasis, sellForNet, itemId);
-			long breakEven = GeTax.breakEvenSellPrice(buyBasis, itemId);
-			if (breakEven > 0 && limitPrice < breakEven)
-			{
-				return PluginUi.NEGATIVE;
-			}
-		}
-
-		if (netAtOffer <= 0 && netAtOffer > Long.MIN_VALUE / 4)
-		{
-			return PluginUi.NEGATIVE;
-		}
-		return null;
-	}
-
-	private static Color issueBorderColor(OfferPriceAnalyzer.Issue issue)
-	{
-		switch (issue)
-		{
-			case BUY_OVERBID:
-			case SELL_OVERCUT:
-				return PluginUi.NEGATIVE;
-			case BUY_UNDERBID:
-			case SELL_UNDERCUT:
-			default:
-				return PluginUi.WARNING;
-		}
-	}
-
 	private static final class ColoredRect
 	{
 		final Rectangle bounds;
-		final Color color;
+		final Color borderColor;
+		final Color sideColor;
 
-		ColoredRect(Rectangle bounds, Color color)
+		ColoredRect(Rectangle bounds, Color borderColor, Color sideColor)
 		{
 			this.bounds = bounds;
-			this.color = color;
+			this.borderColor = borderColor;
+			this.sideColor = sideColor;
 		}
 	}
 }

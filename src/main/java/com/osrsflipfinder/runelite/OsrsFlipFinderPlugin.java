@@ -1,41 +1,87 @@
 package com.osrsflipfinder.runelite;
 
 import java.awt.image.BufferedImage;
+import com.google.inject.Provides;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.input.MouseManager;
+import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.util.ImageUtil;
 
 @Slf4j
 @PluginDescriptor(
 	name = "OSRS Flips",
-	description = "Browse local flip margins using live prices from the Old School RuneScape Wiki.",
+	description = "Browse Wiki market prices and GP Pilot flip suggestions.",
 	tags = {"grand exchange", "flipping", "ge", "market", "prices"}
 )
 public class OsrsFlipFinderPlugin extends Plugin
 {
+	@Provides
+	FlipFinderConfig provideConfig(ConfigManager configManager)
+	{
+		return configManager.getConfig(FlipFinderConfig.class);
+	}
+
 	@Inject
 	private ClientToolbar clientToolbar;
 
 	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
 	private WikiMarketPanel panel;
 
-	private NavigationButton navButton;
+	@Inject
+	private FlipSuggestionsPanel suggestionsPanel;
+
+	@Inject
+	private GeSlotHighlightOverlay geSlotHighlightOverlay;
+
+	@Inject
+	private GeSlotDetailsOverlay geSlotDetailsOverlay;
+
+	@Inject
+	private GeSlotSelectionListener geSlotSelectionListener;
+
+	@Inject
+	private MouseManager mouseManager;
+
+	@Inject
+	private DumpNotificationService dumpNotificationService;
+
+	private NavigationButton wikiNavButton;
+	private NavigationButton suggestionsNavButton;
 
 	@Override
 	protected void startUp()
 	{
+		suggestionsPanel.start();
 		panel.start();
-		navButton = NavigationButton.builder()
-			.tooltip("OSRS Flips")
+		dumpNotificationService.start();
+		mouseManager.registerMouseListener(geSlotSelectionListener);
+		overlayManager.add(geSlotHighlightOverlay);
+		overlayManager.add(geSlotDetailsOverlay);
+		suggestionsNavButton = NavigationButton.builder()
+			.tooltip("Flip Suggestions")
 			.icon(loadIcon())
 			.priority(6)
+			.panel(suggestionsPanel)
+			.build();
+		wikiNavButton = NavigationButton.builder()
+			.tooltip("Wiki Market")
+			.icon(loadIcon())
+			.priority(7)
 			.panel(panel)
 			.build();
-		clientToolbar.addNavigation(navButton);
+		clientToolbar.addNavigation(suggestionsNavButton);
+		clientToolbar.addNavigation(wikiNavButton);
 		log.debug("OSRS Flips plugin started");
 	}
 
@@ -43,8 +89,25 @@ public class OsrsFlipFinderPlugin extends Plugin
 	protected void shutDown()
 	{
 		panel.shutdown();
-		clientToolbar.removeNavigation(navButton);
+		suggestionsPanel.shutdown();
+		dumpNotificationService.shutdown();
+		mouseManager.unregisterMouseListener(geSlotSelectionListener);
+		geSlotSelectionListener.clearSelection();
+		overlayManager.remove(geSlotHighlightOverlay);
+		overlayManager.remove(geSlotDetailsOverlay);
+		clientToolbar.removeNavigation(wikiNavButton);
+		clientToolbar.removeNavigation(suggestionsNavButton);
 		log.debug("OSRS Flips plugin stopped");
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (FlipFinderConfig.GROUP.equals(event.getGroup())
+			&& "enableDumpNotifications".equals(event.getKey()))
+		{
+			dumpNotificationService.updateSchedule();
+		}
 	}
 
 	private static BufferedImage loadIcon()

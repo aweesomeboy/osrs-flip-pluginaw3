@@ -77,7 +77,7 @@ final class GeItemResolver
 		return details != null && !details.isSelfHidden();
 	}
 
-	private static boolean isSetupVisible(Client client)
+	static boolean isSetupVisible(Client client)
 	{
 		Widget setup = client.getWidget(InterfaceID.GeOffers.SETUP);
 		return setup != null && !setup.isSelfHidden();
