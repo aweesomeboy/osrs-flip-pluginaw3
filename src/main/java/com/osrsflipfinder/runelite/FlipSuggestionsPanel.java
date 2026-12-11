@@ -4,11 +4,15 @@ import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
@@ -101,13 +105,17 @@ class FlipSuggestionsPanel extends PluginPanel
 	private final JPanel filterControls = new SidebarContentPanel();
 	private final JPanel membershipButtons = new SidebarContentPanel();
 	private final JPanel chipsPanel = new SidebarContentPanel();
+	private final JPanel chipsShell = new SidebarContentPanel();
+	private final JPanel activeFiltersHeader = new SidebarContentPanel();
 	private final JPanel rows = PluginUi.listContainer();
 	private final JTextField cashField = PluginUi.textField("");
 	private final JTextField searchField = PluginUi.textField("");
 	private final JLabel statusLabel = PluginUi.hint("Loading suggestions...");
 	private final JLabel resultsLabel = PluginUi.caption("0 results");
+	private final JLabel activeFiltersLabel = PluginUi.sectionTitle("Active filters");
 	private final JButton resetButton = PluginUi.secondaryButton("Reset all (0)");
 	private final JButton refreshButton = PluginUi.secondaryButton("Refresh");
+	private PluginUi.CollapsibleSection filterSection;
 	private final Map<FlipSuggestionsClient.Tab, TabSettings> tabSettings =
 		new EnumMap<>(FlipSuggestionsClient.Tab.class);
 	private final Map<String, RangeInputs> rangeInputs = new LinkedHashMap<>();
@@ -119,6 +127,7 @@ class FlipSuggestionsPanel extends PluginPanel
 	private volatile boolean refreshPending;
 	private volatile Call activeCall;
 	private FlipSuggestionsClient.Tab activeTab = FlipSuggestionsClient.Tab.FLIPS;
+	private String expandedItemKey;
 	private String membership = "all";
 	private boolean buildingControls;
 	private long lastFetchStartedAt;
@@ -168,8 +177,8 @@ class FlipSuggestionsPanel extends PluginPanel
 		filterControls.setLayout(new BoxLayout(filterControls, BoxLayout.Y_AXIS));
 		filterControls.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		buildTabControls();
+		filterSection = PluginUi.collapsibleSection("Filters", PluginUi.formCard(filterControls), false);
 
-		JPanel chipsShell = new SidebarContentPanel();
 		chipsShell.setLayout(new BorderLayout());
 		chipsShell.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		chipsShell.setBorder(BorderFactory.createEmptyBorder(0, 0, PluginUi.SPACING_SM, 0));
@@ -179,10 +188,9 @@ class FlipSuggestionsPanel extends PluginPanel
 		SidebarContentPanel.lockWidth(chipsPanel);
 		SidebarContentPanel.lockWidth(chipsShell);
 
-		JPanel activeFiltersHeader = new SidebarContentPanel();
 		activeFiltersHeader.setLayout(new BorderLayout(PluginUi.SPACING_SM, 0));
 		activeFiltersHeader.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		activeFiltersHeader.add(PluginUi.sectionTitle("Active filters"), BorderLayout.WEST);
+		activeFiltersHeader.add(activeFiltersLabel, BorderLayout.WEST);
 		activeFiltersHeader.add(resetButton, BorderLayout.EAST);
 		SidebarContentPanel.lockWidth(activeFiltersHeader);
 
@@ -211,8 +219,7 @@ class FlipSuggestionsPanel extends PluginPanel
 			PluginUi.labeledField("Membership", membershipButtons)
 		);
 		content.add(PluginUi.formCard(searchAndBudget));
-		content.add(PluginUi.sectionHeader("Quick filters"));
-		content.add(PluginUi.formCard(filterControls));
+		content.add(filterSection.wrapper());
 		content.add(activeFiltersHeader);
 		content.add(chipsShell);
 		content.add(PluginUi.sectionHeader("Results"));
@@ -393,6 +400,7 @@ class FlipSuggestionsPanel extends PluginPanel
 				if (activeTab != tab)
 				{
 					activeTab = tab;
+					expandedItemKey = null;
 					configManager.setConfiguration(FlipFinderConfig.GROUP, ACTIVE_TAB_KEY, tab.endpoint);
 					updateTabButtonStyles();
 					buildTabControls();
@@ -726,6 +734,7 @@ class FlipSuggestionsPanel extends PluginPanel
 						}
 						suggestions = response.items;
 						resultsTab = requestTab;
+						expandedItemKey = null;
 						resultsLabel.setText((response.total == null ? response.items.size() : response.total) + " results");
 						statusLabel.setText("Updated " + response.priceUpdatedAt);
 						renderResults();
@@ -941,37 +950,125 @@ class FlipSuggestionsPanel extends PluginPanel
 		switch (tab)
 		{
 			case FLIPS:
-				addMetric(metrics, "Buy", money(item.buyPrice), Color.WHITE);
-				addMetric(metrics, "Sell", money(item.sellPrice), Color.WHITE);
 				addMetric(metrics, "Net profit", money(item.netProfit), profitColor(item.netProfit));
 				addMetric(metrics, "ROI", percent(item.roiPercent), profitColor(item.roiPercent));
+				addMetric(metrics, "Buy", money(item.buyPrice), Color.WHITE);
+				addMetric(metrics, "Sell", money(item.sellPrice), Color.WHITE);
 				addMetric(metrics, "24h volume", number(item.volume24h), Color.WHITE);
 				addMetric(metrics, "4h limit", number(item.buyLimit4h), Color.WHITE);
 				break;
 			case ALCH:
-				addMetric(metrics, "Buy", money(item.buyPrice), Color.WHITE);
-				addMetric(metrics, "Alch value", money(item.alchValue), Color.WHITE);
 				addMetric(metrics, "Profit / alch", money(item.profitPerAlch), profitColor(item.profitPerAlch));
 				addMetric(metrics, "ROI", percent(item.roiPercent), profitColor(item.roiPercent));
 				addMetric(metrics, "Hourly", money(item.hourlyProfitEstimate), Color.WHITE);
+				addMetric(metrics, "Buy", money(item.buyPrice), Color.WHITE);
+				addMetric(metrics, "Alch value", money(item.alchValue), Color.WHITE);
 				addMetric(metrics, "24h volume", number(item.volume24h), Color.WHITE);
 				addMetric(metrics, "4h limit", number(item.buyLimit4h), Color.WHITE);
 				break;
 			case FLUX:
 				addMetric(metrics, "Signal", item.signal, Color.WHITE);
 				addMetric(metrics, "Change", percent(item.priceChangePercent), profitColor(item.priceChangePercent));
+				addMetric(metrics, "Volume spike", multiplier(item.volumeSpike), Color.WHITE);
 				addMetric(metrics, "Instant buy", money(item.instantBuyPrice), Color.WHITE);
 				addMetric(metrics, "Instant sell", money(item.instantSellPrice), Color.WHITE);
-				addMetric(metrics, "Volume spike", multiplier(item.volumeSpike), Color.WHITE);
 				addMetric(metrics, "Recent vol.", number(item.volume5m), Color.WHITE);
 				addMetric(metrics, "24h volume", number(item.volume24h), Color.WHITE);
 				break;
 			default:
 				break;
 		}
-		row.add(metrics, BorderLayout.CENTER);
+
+		boolean expanded = itemKey(tab, item).equals(expandedItemKey);
+		JPanel body = new JPanel();
+		body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+		body.setOpaque(false);
+		body.add(metrics);
+		body.add(PluginUi.gap(PluginUi.SPACING_XS));
+		JLabel detailsPrompt = PluginUi.caption(expanded ? "Click to hide details" : "Click for item details");
+		detailsPrompt.setForeground(PluginUi.GOLD_DIM);
+		body.add(detailsPrompt);
+		if (expanded)
+		{
+			body.add(PluginUi.gap(PluginUi.SPACING_SM));
+			body.add(buildMoreDetails(tab, item));
+		}
+		row.add(body, BorderLayout.CENTER);
 		SidebarContentPanel.lockWidth(row);
+		row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		row.setToolTipText("Click to expand item details");
+		MouseAdapter clickListener = new MouseAdapter()
+		{
+			@Override
+			public void mouseClicked(MouseEvent event)
+			{
+				String key = itemKey(tab, item);
+				expandedItemKey = key.equals(expandedItemKey) ? null : key;
+				renderResults();
+			}
+		};
+		addClickListener(row, clickListener);
 		return row;
+	}
+
+	private JPanel buildMoreDetails(FlipSuggestionsClient.Tab tab, FlipSuggestionsClient.FlipSuggestion item)
+	{
+		JPanel details = new JPanel();
+		details.setLayout(new BoxLayout(details, BoxLayout.Y_AXIS));
+		details.setOpaque(false);
+		details.add(PluginUi.fieldLabel("Additional details"));
+		JPanel detailGrid = new JPanel(new GridLayout(0, 2, PluginUi.SPACING_MD, PluginUi.SPACING_SM));
+		detailGrid.setOpaque(false);
+		switch (tab)
+		{
+			case FLIPS:
+				addMetric(detailGrid, "Item ID", item.id, Color.WHITE);
+				addMetric(detailGrid, "Membership", memberLabel(item.members), Color.WHITE);
+				addMetric(detailGrid, "Margin", money(item.margin), Color.WHITE);
+				addMetric(detailGrid, "GE tax", money(item.geTax), Color.WHITE);
+				addMetric(detailGrid, "Profit / limit", money(item.profitPerLimit), profitColor(item.profitPerLimit));
+				addMetric(detailGrid, "Affordable qty.", number(item.affordableQuantity), Color.WHITE);
+				addMetric(detailGrid, "Budgeted profit", money(item.budgetedProfit), profitColor(item.budgetedProfit));
+				addMetric(detailGrid, "Confidence", decimal(item.confidence), Color.WHITE);
+				addMetric(detailGrid, "Momentum", percent(item.momentumPercent), profitColor(item.momentumPercent));
+				break;
+			case ALCH:
+				addMetric(detailGrid, "Item ID", item.id, Color.WHITE);
+				addMetric(detailGrid, "Membership", memberLabel(item.members), Color.WHITE);
+				addMetric(detailGrid, "Total cost", money(item.totalCost), Color.WHITE);
+				addMetric(detailGrid, "Confidence", decimal(item.confidence), Color.WHITE);
+				addMetric(detailGrid, "Momentum", percent(item.momentumPercent), profitColor(item.momentumPercent));
+				break;
+			case FLUX:
+				addMetric(detailGrid, "Item ID", item.id, Color.WHITE);
+				addMetric(detailGrid, "Membership", memberLabel(item.members), Color.WHITE);
+				addMetric(detailGrid, "Confidence", decimal(item.confidence), Color.WHITE);
+				addMetric(detailGrid, "Momentum", percent(item.momentumPercent), profitColor(item.momentumPercent));
+				break;
+			default:
+				break;
+		}
+		details.add(detailGrid);
+		SidebarContentPanel.lockWidth(details);
+		return details;
+	}
+
+	private void addClickListener(Component component, MouseAdapter listener)
+	{
+		component.addMouseListener(listener);
+		if (component instanceof Container)
+		{
+			for (Component child : ((Container) component).getComponents())
+			{
+				addClickListener(child, listener);
+			}
+		}
+	}
+
+	private static String itemKey(FlipSuggestionsClient.Tab tab, FlipSuggestionsClient.FlipSuggestion item)
+	{
+		String identity = item.id == null || item.id.isEmpty() ? item.name : item.id;
+		return tab.endpoint + ":" + (identity == null ? "" : identity);
 	}
 
 	private static void addMetric(JPanel panel, String label, String value, Color valueColor)
@@ -996,6 +1093,16 @@ class FlipSuggestionsPanel extends PluginPanel
 	private static Color profitColor(Double value)
 	{
 		return value == null ? Color.WHITE : value >= 0 ? PluginUi.POSITIVE : PluginUi.NEGATIVE;
+	}
+
+	private static String memberLabel(Boolean members)
+	{
+		return members == null ? PluginUi.PLACEHOLDER : members ? "Members" : "F2P";
+	}
+
+	private static String decimal(Double value)
+	{
+		return value == null ? PluginUi.PLACEHOLDER : String.format(Locale.US, "%.2f", value);
 	}
 
 	private void updateActiveChips()
@@ -1067,6 +1174,8 @@ class FlipSuggestionsPanel extends PluginPanel
 		}
 		resetButton.setText("Reset all (" + active.size() + ")");
 		resetButton.setEnabled(!active.isEmpty());
+		activeFiltersLabel.setText(active.isEmpty() ? "No active filters" : "Active filters");
+		chipsShell.setVisible(!active.isEmpty());
 		chipsPanel.revalidate();
 		chipsPanel.repaint();
 	}

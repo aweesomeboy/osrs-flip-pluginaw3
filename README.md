@@ -13,7 +13,8 @@ A RuneLite market browser that compares live Old School RuneScape prices from th
 - Sort ascending or descending by net profit, ROI, volume, buy price, sell price, capital required, price freshness, or estimated profit at the buy limit.
 - Choose automatic refresh every 1, 5, or 15 minutes, or refresh manually; item mappings are cached for 24 hours.
 - Click an item to open its OSRS Wiki page. Reset filters at any time; all calculations and filters run locally.
-- Open **Flip Suggestions** for Flips, High Alch, or Market Flux results. Filter by cash, search, membership, profitability, volume/ROI/profit presets, tab-specific options, sorting, and advanced ranges. Filters are persisted separately per tab; edits refresh after a 400 ms debounce, with requests limited to once per minute.
+- Open **Flip Suggestions** for Flips, High Alch, or Market Flux results. Search, budget, membership, and results stay in the main view; profitability, volume/ROI/profit presets, tab-specific options, sorting, and advanced ranges are grouped in the collapsed **Filters** section. Filters are persisted separately per tab; edits refresh after a 400 ms debounce, with requests limited to once per minute.
+- Click a suggestion to expand its item details, including available IDs, membership, margins/tax, per-limit or budgeted profit, confidence, and momentum.
 - Active filters appear as removable chips, with a reset count and the API's total-result count. The panel only sends parameters supported by the selected tab and shows the server's error text for HTTP 400 responses.
 - Suggestions use `GET /api/public/flips`, `/api/public/alch`, or `/api/public/flux` on `gppilot.lovable.app`. The selected endpoint receives your IP address and the active query filters.
 
