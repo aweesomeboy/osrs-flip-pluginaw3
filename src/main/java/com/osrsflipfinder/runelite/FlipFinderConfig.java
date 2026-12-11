@@ -100,11 +100,22 @@ public interface FlipFinderConfig extends Config
 	@ConfigItem(
 		keyName = "enableGeSlotHighlights",
 		name = "Highlight GE slot price alerts",
-		description = "Colored borders on GE slot tabs when an offer is undercut, overbid, or needs a reprice (display-only; no automation)."
+		description = "Display-only GE slot colors: green border for positive estimated net, red for zero or negative, gray when prices are missing/stale or an offer is complete; gold side marker is buy and light side marker is sell. Uses cached OSRS Wiki prices."
 	)
 	default boolean enableGeSlotHighlights()
 	{
 		return true;
+	}
+
+	@ConfigItem(
+		keyName = "enableDumpNotifications",
+		name = "Notify on high-confidence dumps",
+		description = "Show a toast for Market Flux dumps of at least 10% with confidence of 70 or higher, detected within the last five minutes.",
+		warning = "This feature submits your IP address to a 3rd-party server not controlled or verified by RuneLite developers"
+	)
+	default boolean enableDumpNotifications()
+	{
+		return false;
 	}
 
 	@ConfigItem(

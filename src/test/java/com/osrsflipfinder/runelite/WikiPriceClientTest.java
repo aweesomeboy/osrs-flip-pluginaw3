@@ -78,6 +78,7 @@ public class WikiPriceClientTest
 		assertTrue(item.members);
 		assertEquals(70, item.buyLimit.intValue());
 		assertEquals(200_000L, snapshot.updatedAtMs);
+		assertEquals(item, client.cachedPrice(4151));
 
 		RecordedRequest mapping = server.takeRequest(1, TimeUnit.SECONDS);
 		RecordedRequest latest = server.takeRequest(1, TimeUnit.SECONDS);

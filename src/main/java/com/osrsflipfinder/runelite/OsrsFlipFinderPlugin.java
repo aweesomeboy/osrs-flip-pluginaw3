@@ -5,10 +5,14 @@ import com.google.inject.Provides;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.input.MouseManager;
+import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.util.ImageUtil;
 
 @Slf4j
@@ -29,10 +33,28 @@ public class OsrsFlipFinderPlugin extends Plugin
 	private ClientToolbar clientToolbar;
 
 	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
 	private WikiMarketPanel panel;
 
 	@Inject
 	private FlipSuggestionsPanel suggestionsPanel;
+
+	@Inject
+	private GeSlotHighlightOverlay geSlotHighlightOverlay;
+
+	@Inject
+	private GeSlotDetailsOverlay geSlotDetailsOverlay;
+
+	@Inject
+	private GeSlotSelectionListener geSlotSelectionListener;
+
+	@Inject
+	private MouseManager mouseManager;
+
+	@Inject
+	private DumpNotificationService dumpNotificationService;
 
 	private NavigationButton wikiNavButton;
 	private NavigationButton suggestionsNavButton;
@@ -42,6 +64,10 @@ public class OsrsFlipFinderPlugin extends Plugin
 	{
 		suggestionsPanel.start();
 		panel.start();
+		dumpNotificationService.start();
+		mouseManager.registerMouseListener(geSlotSelectionListener);
+		overlayManager.add(geSlotHighlightOverlay);
+		overlayManager.add(geSlotDetailsOverlay);
 		suggestionsNavButton = NavigationButton.builder()
 			.tooltip("Flip Suggestions")
 			.icon(loadIcon())
@@ -64,9 +90,24 @@ public class OsrsFlipFinderPlugin extends Plugin
 	{
 		panel.shutdown();
 		suggestionsPanel.shutdown();
+		dumpNotificationService.shutdown();
+		mouseManager.unregisterMouseListener(geSlotSelectionListener);
+		geSlotSelectionListener.clearSelection();
+		overlayManager.remove(geSlotHighlightOverlay);
+		overlayManager.remove(geSlotDetailsOverlay);
 		clientToolbar.removeNavigation(wikiNavButton);
 		clientToolbar.removeNavigation(suggestionsNavButton);
 		log.debug("OSRS Flips plugin stopped");
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (FlipFinderConfig.GROUP.equals(event.getGroup())
+			&& "enableDumpNotifications".equals(event.getKey()))
+		{
+			dumpNotificationService.updateSchedule();
+		}
 	}
 
 	private static BufferedImage loadIcon()

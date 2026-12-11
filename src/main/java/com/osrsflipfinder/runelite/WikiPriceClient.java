@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,13 +23,14 @@ public class WikiPriceClient
 {
 	static final String API_BASE_URL = "https://prices.runescape.wiki/api/v1/osrs";
 	private static final String USER_AGENT =
-		"osrs-flip-plugin/2.0.3 (RuneLite plugin; https://github.com/aweesomeboy/osrs-flip-pluginaw3)";
+		"osrs-flip-plugin/2.0.4 (RuneLite plugin; https://github.com/aweesomeboy/osrs-flip-pluginaw3)";
 	private static final long MAPPING_TTL_MS = 24L * 60L * 60L * 1000L;
 	private final OkHttpClient httpClient;
 	private final Gson gson;
 	private final String apiBaseUrl;
 	private volatile List<MappingItem> mapping;
 	private volatile long mappingFetchedAtMs;
+	private volatile Map<Integer, WikiItemPrice> latestPrices = Collections.emptyMap();
 
 	@Inject
 	WikiPriceClient(OkHttpClient httpClient, Gson gson)
@@ -104,7 +106,18 @@ public class WikiPriceClient
 				createWindow(daily, null, item.id, false)
 			));
 		}
+		Map<Integer, WikiItemPrice> byId = new HashMap<>(prices.size());
+		for (WikiItemPrice price : prices)
+		{
+			byId.put(price.id, price);
+		}
+		latestPrices = Collections.unmodifiableMap(byId);
 		return new MarketSnapshot(prices, updatedAtMs, warnings);
+	}
+
+	WikiItemPrice cachedPrice(int itemId)
+	{
+		return latestPrices.get(itemId);
 	}
 
 	private FiveMinuteResponse getOptionalWindow(String path, List<String> warnings)

@@ -96,10 +96,13 @@ public class FlipSuggestionsClientTest
 		Map<String, String> alch = Map.of("mode", "patient", "sort", "alchHourly", "direction", "asc",
 			"minHourly", "1000");
 		Map<String, String> flux = Map.of("radar", "dump", "sort", "volumeSpike", "direction", "desc",
-			"minSpike", "2", "maxRecentVolume", "500");
+			"minSpike", "2", "maxRecentVolume", "500", "minConfidence", "70", "limit", "100");
 
 		assertEquals("/api/public/alch", client.buildUrl(FlipSuggestionsClient.Tab.ALCH, alch).encodedPath());
-		assertEquals("/api/public/flux", client.buildUrl(FlipSuggestionsClient.Tab.FLUX, flux).encodedPath());
+		okhttp3.HttpUrl fluxUrl = client.buildUrl(FlipSuggestionsClient.Tab.FLUX, flux);
+		assertEquals("/api/public/flux", fluxUrl.encodedPath());
+		assertEquals("70", fluxUrl.queryParameter("minConfidence"));
+		assertEquals("100", fluxUrl.queryParameter("limit"));
 	}
 
 	@Test(expected = IllegalArgumentException.class)
