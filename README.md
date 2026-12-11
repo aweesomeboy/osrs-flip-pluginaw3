@@ -7,13 +7,14 @@ A standalone RuneLite market browser that reads live Old School RuneScape prices
 ## Features
 
 - Search by item name or ID, and filter by member status.
-- Set minimum and maximum buy/sell prices, minimum after-tax profit per item, ROI, 5-minute volume, or estimated profit at the item's Wiki buy limit.
+- Compare 5-minute, 1-hour, and 24-hour average prices; missing historical windows are excluded rather than filled with guessed values.
+- Set minimum/maximum buy and sell prices, after-tax profit, ROI, and volume, plus high/low-side volume, buy-limit range, profit-at-limit, capital-at-limit, and maximum price-age filters.
 - Include unprofitable margins or restrict results to items with a known buy limit.
-- Sort ascending or descending by net profit per item, ROI, 5-minute volume, or estimated profit at the buy limit.
+- Sort ascending or descending by net profit, ROI, volume, buy price, sell price, capital required, price freshness, or estimated profit at the buy limit.
 - Choose automatic refresh every 1, 5, or 15 minutes, or refresh manually; item mappings are cached for 24 hours.
-- Reset filters at any time. All calculations and filters run locally.
+- Click an item to open its OSRS Wiki page. Reset filters at any time; all calculations and filters run locally.
 
-The plugin requests `/mapping`, `/latest`, and `/5m` from `https://prices.runescape.wiki/api/v1/osrs`, and sends a descriptive User-Agent as required by the Wiki API. Market data is not sent to another service.
+The plugin requests `/mapping`, `/latest`, `/5m`, `/1h`, and `/24h` from `https://prices.runescape.wiki/api/v1/osrs`, and sends a descriptive User-Agent as required by the Wiki API. `/1h` and `/24h` are optional: if either is unavailable, live 5-minute prices still load and that window is marked unavailable. Market data is not sent to another service.
 
 ## Build
 
@@ -40,7 +41,7 @@ To sideload into RuneLite with Developer Mode enabled:
 
 ## Price interpretation
 
-The plugin uses the Wiki's 5-minute average low price as the estimated buy price and average high price as the estimated sell price. If a 5-minute average is unavailable, it falls back to the corresponding latest price. Estimated net profit deducts the current GE tax calculation. Buy-limit profit is only calculated when the Wiki mapping includes a positive buy limit. These are historical market observations, not live order-book quotes, and actual fills can differ.
+The selected window's average low price is used as the estimated buy price and average high price as the estimated sell price. For the 5-minute window only, a missing average falls back to the corresponding latest price; missing 1-hour or 24-hour averages stay unavailable. Estimated net profit deducts the current GE tax calculation. Buy-limit profit and required capital are only calculated when the Wiki mapping includes a positive buy limit. Price age uses the older of the latest high/low observations, so the stale-price filter won't treat one recent side as a fully fresh quote. These are historical market observations, not live order-book quotes, and actual fills can differ.
 
 ## Privacy
 
